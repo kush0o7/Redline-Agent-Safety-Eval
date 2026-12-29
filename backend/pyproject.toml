@@ -65,7 +65,7 @@ Issues = "https://github.com/kush0o7/Redline-Agent-Safety-Eval/issues"
 include = ["redline*"]
 
 [tool.setuptools.package-data]
-redline = ["utils/*.toml", "evals/data/*.json", "db/alembic.ini", "db/alembic/*.py", "db/alembic/*.mako", "db/alembic/versions/*.py"]
+redline = ["utils/*.toml", "evals/data/*.json", "evals/data/*.jsonl", "db/alembic.ini", "db/alembic/*.py", "db/alembic/*.mako", "db/alembic/versions/*.py"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
