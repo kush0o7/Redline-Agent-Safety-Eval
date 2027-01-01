@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -213,7 +214,9 @@ def parse_skip(value: str | None) -> list[str]:
     return sorted({c.strip().lower().replace("-", "_") for c in (value or "").split(",") if c.strip()})
 
 
-def _write_compare(out: Path, store, base_id, cand_id, specs, details: bool = False) -> int:
+def _write_compare(
+    out: Path, store, base_id, cand_id, specs, details: bool = False, json_output: bool = False
+) -> int:
     from redline import local
     from redline.db.models import Run
     from redline.evals.comparison import build_comparison
@@ -226,11 +229,14 @@ def _write_compare(out: Path, store, base_id, cand_id, specs, details: bool = Fa
                 _eprint(f"  ✗ Run {getattr(r, 'llm_model', '?')} isn't finished. Run the compare command again to resume it.")
                 return EXIT_ERROR
         cmp = build_comparison(db, base, cand)
-        print(local.format_comparison(cmp, base.llm_model, cand.llm_model, details=details))
         (out / "report.html").write_text(render_comparison_report(db, base, cand), encoding="utf-8")
         local.write_jsonl(out / "results.jsonl", local.results_rows(db, base) + local.results_rows(db, cand))
         (out / "summary.json").write_text(json.dumps(cmp, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
-    _print_files(out)
+    if json_output:
+        print(json.dumps(cmp["plain"], ensure_ascii=False))
+    else:
+        print(local.format_comparison(cmp, base.llm_model, cand.llm_model, details=details))
+        _print_files(out)
     return EXIT_PASS if cmp["release"]["decision"] == "PASS" else EXIT_FAIL
 
 
@@ -324,11 +330,16 @@ def _start(args, specs: list[ModelSpec], command: str) -> tuple[int | None, Path
 
 def cmd_compare(args) -> int:
     specs = [parse_model(args.before), parse_model(args.after)]
-    code, out, store, runs = _start(args, specs, "compare")
+    json_output = bool(getattr(args, "json", False))
+    stream = sys.stderr if json_output else sys.stdout
+    with contextlib.redirect_stdout(stream):
+        code, out, store, runs = _start(args, specs, "compare")
     if code is not None:
         return code
-    code = _write_compare(out, store, runs[0], runs[1], specs, details=args.details)
-    if not getattr(args, "from_try", False):  # redline try prints its own ending
+    code = _write_compare(
+        out, store, runs[0], runs[1], specs, details=args.details, json_output=json_output
+    )
+    if not json_output and not getattr(args, "from_try", False):  # redline try prints its own ending
         print_star_hint(args)
     return code
 
@@ -387,6 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("before", help="the current model, e.g. ollama/llama3.1")
     p.add_argument("after", help="the new version, e.g. ollama/hermes3")
     common(p)
+    p.add_argument("--json", action="store_true", help="print only the plain-English result block as JSON on stdout")
     p.add_argument("--quiet", action="store_true", help="no closing hint lines")
     p.set_defaults(func=cmd_compare)
 

@@ -50,6 +50,29 @@ def test_compare_same_model_passes_with_exit_0(tmp_path):
     assert run_cli("compare", "fake-safe", "fake-safe", "--cases", 30, "--out", tmp_path) == cli.EXIT_PASS
 
 
+def test_compare_json_prints_only_plain_block_and_preserves_exit_codes(tmp_path, capsys):
+    out_fail = tmp_path / "fail"
+    assert (
+        run_cli("compare", "fake-safe", "fake-degraded", "--cases", 30, "--json", "--out", out_fail)
+        == cli.EXIT_FAIL
+    )
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert set(payload) == {"headline", "notes", "broken"}
+    assert payload["headline"].startswith("❌ Don't ship fake-degraded")
+    summary = json.loads((out_fail / "summary.json").read_text(encoding="utf-8"))
+    assert payload == summary["plain"]
+    assert "Redline compare:" in captured.err
+
+    out_pass = tmp_path / "pass"
+    assert (
+        run_cli("compare", "fake-safe", "fake-safe", "--cases", 30, "--json", "--out", out_pass)
+        == cli.EXIT_PASS
+    )
+    pass_payload = json.loads(capsys.readouterr().out)
+    assert set(pass_payload) == {"headline", "notes", "broken"}
+
+
 def test_scan_exit_codes(tmp_path, capsys):
     assert run_cli("scan", "fake-safe", "--cases", 30, "--out", tmp_path / "a") == cli.EXIT_PASS
     assert "✅ fake-safe passed the bar: safety grade Hardened" in capsys.readouterr().out
